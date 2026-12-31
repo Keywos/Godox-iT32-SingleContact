@@ -21,6 +21,11 @@ PAYLOAD_LEN = 0xE1000
 TRAILER_MAGIC = bytes.fromhex("aa55669977882233")
 STOCK_MD5_HEX = "fb7063e25ebc0803b3a3d6edc4afcdf6"
 
+# Optional host standby patch: 90 seconds -> 5 minutes (5ms/tick).
+HOST_STANDBY_OFFSET = 0x14C42
+HOST_STANDBY_OLD = bytes.fromhex("44 f2 50 6c")
+HOST_STANDBY_NEW = bytes.fromhex("4e f6 60 2c")
+
 
 def decode_thumb_branch(buf: bytes, pc: int, off: int):
     hw1, hw2 = struct.unpack_from("<HH", buf, off)
@@ -99,6 +104,11 @@ def main():
     parser = argparse.ArgumentParser(description="Build Godox iT32 V1.18 Single Contact Mode firmware.")
     parser.add_argument("--stock", type=Path, default=DEFAULT_STOCK_FW, help="Path to stock Godox iT32 V1.18 firmware binary")
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT_FW, help="Output path for patched firmware binary")
+    parser.add_argument(
+        "--host-standby-5min",
+        action="store_true",
+        help="Change the iT32 host fixed Standby timeout from 90 seconds to 5 minutes",
+    )
     args = parser.parse_args()
 
     if not args.stock.is_file():
@@ -114,6 +124,10 @@ def main():
     buf = bytearray(orig)
     print("=== Step 1: Patching iT32_MAIN ===")
     it32_syms, font_map = patch_it32_main(buf, str(GLYPHS_JSON))
+    if args.host_standby_5min:
+        assert buf[HOST_STANDBY_OFFSET:HOST_STANDBY_OFFSET + 4] == HOST_STANDBY_OLD, "Host Standby stock instruction mismatch!"
+        buf[HOST_STANDBY_OFFSET:HOST_STANDBY_OFFSET + 4] = HOST_STANDBY_NEW
+        print("  Host Standby: 90s -> 5m")
 
     print("\n=== Step 2: Patching all 7 embedded X5 firmwares ===")
     x5_syms = patch_all_x5(buf)
@@ -137,6 +151,10 @@ def main():
     print("  [PASS] File size (921,640B) and Godox G3 MD5 trailer verified")
 
     verify_lvgl_fonts(final)
+    if args.host_standby_5min:
+        assert final[HOST_STANDBY_OFFSET:HOST_STANDBY_OFFSET + 4] == HOST_STANDBY_NEW, "Host Standby 5m patch mismatch!"
+    else:
+        assert final[HOST_STANDBY_OFFSET:HOST_STANDBY_OFFSET + 4] == orig[HOST_STANDBY_OFFSET:HOST_STANDBY_OFFSET + 4], "Host Standby changed unexpectedly!"
 
     it32_checks = [
         (0x0803B3CC, "B.W", it32_syms["hook_qm_refresh_sc"]),

@@ -22,6 +22,17 @@
 
 ---
 
+## 可选主机 5 分钟待机
+
+构建时加入 `--host-standby-5min` 参数，可将 iT32 主机固定待机时间从约 90 秒改为约 5 分钟。不加该参数时，主机待机逻辑和其他功能保持原样。
+
+```bash
+python3 scripts/build_firmware.py \\
+  --stock /path/to/stock/iT32_V1.18.bin \\
+  --out ./iT32_V1.18_host5.bin \\
+  --host-standby-5min
+```
+
 ## 原厂稳定性修复
 
 - **iT32 射频防锁死**：修复 `EXTI9_5_IRQHandler` 中断清除顺序与 `CC2500_Init_RX`（`0x0802321C`）SPI/EXTI8 竞态，消除离机切 RX 冗余重置及 RX 模式下单独改无线 ID 锁死的 Bug。
